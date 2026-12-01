@@ -1,0 +1,64 @@
+.municipality-table {
+  margin: 16px 0;
+}
+
+.municipality-table-title {
+  margin: 0 0 4px;
+}
+
+.municipality-table-intro,
+.municipality-table-note {
+  margin: 4px 0 8px;
+  font-size: 0.85rem;
+  opacity: 0.8;
+}
+
+.municipality-table-grid {
+  width: 100%;
+  max-width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+
+.municipality-table-grid th,
+.municipality-table-grid td {
+  padding: 6px 8px;
+  text-align: right;
+  vertical-align: top;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.35);
+}
+
+.municipality-table-grid th:first-child {
+  text-align: left;
+}
+
+.municipality-table-grid thead th {
+  font-weight: 600;
+  vertical-align: bottom;
+}
+
+.municipality-table-grid tbody th {
+  font-weight: 400;
+}
+
+.municipality-table-main {
+  display: block;
+  font-weight: 600;
+}
+
+.municipality-table-sub {
+  display: block;
+  font-size: 0.8rem;
+  opacity: 0.75;
+}
+
+@media (max-width: 600px) {
+  .municipality-table-grid {
+    font-size: 0.85rem;
+  }
+
+  .municipality-table-grid th,
+  .municipality-table-grid td {
+    padding: 6px 4px;
+  }
+}

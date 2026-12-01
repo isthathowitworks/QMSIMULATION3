@@ -294,3 +294,61 @@ describe('ResultsPanel household details (6.3e-3)', () => {
     }
   })
 })
+
+describe('ResultsPanel results table (7.1c)', () => {
+  it('shows the results table under the two maps and before the household dots', () => {
+    const markup = render(comparison)
+    const maps = markup.indexOf('aria-label="Maps of the municipalities"')
+    const table = markup.indexOf('aria-label="Results per municipality"')
+    const dots = markup.indexOf('aria-label="Household dots"')
+    expect(table).toBeGreaterThan(maps)
+    expect(table).toBeLessThan(dots)
+  })
+
+  it('shows one row for each municipality', () => {
+    // the heading row and X, Y and Z
+    expect(count(render(comparison), '<tr')).toBe(4)
+  })
+
+  it('sorts the rows by the do-nothing infections, the most first', () => {
+    // do nothing: X 2, Y 9, Z 5
+    const markup = render({
+      ...comparison,
+      baselineBitesByMunicipality: [2, 9, 5],
+      policyBitesByMunicipality: [1, 3, 2],
+    })
+    const y = markup.indexOf('municipality-table-main">Y</span>')
+    const z = markup.indexOf('municipality-table-main">Z</span>')
+    const x = markup.indexOf('municipality-table-main">X</span>')
+    expect(y).toBeGreaterThan(-1)
+    expect(z).toBeGreaterThan(y)
+    expect(x).toBeGreaterThan(z)
+  })
+
+  it('gives each row the numbers of both runs, per 1,000 simulated people, and the change', () => {
+    // 100 simulated people in each municipality: X 6 and 3 bites, Y 5 and 2, Z 3 and 1
+    const markup = render(comparison)
+    expect(count(markup, '>100 people<')).toBe(3)
+    expect(count(markup, '>60 per 1,000<')).toBe(1) // X do nothing
+    expect(count(markup, '>20 per 1,000<')).toBe(1) // Y policy
+    expect(count(markup, '>10 per 1,000<')).toBe(1) // Z policy
+    expect(count(markup, '>50% fewer<')).toBe(1) // X: (6 - 3) / 6
+    expect(count(markup, '>60% fewer<')).toBe(1) // Y: (5 - 2) / 5
+    expect(count(markup, '>67% fewer<')).toBe(1) // Z: (3 - 1) / 3
+  })
+
+  it('says that the counts are simulated people', () => {
+    expect(render(comparison)).toContain('municipality-table-note')
+  })
+
+  it('has no results table while the map loads, if it failed, or if the run does not fit', () => {
+    const twoOnly: MapDataState = {
+      status: 'ready',
+      files: { map: fakeMap, population: fakePopulation(['X', 'Y']) },
+    }
+    const states: MapDataState[] = [{ status: 'loading' }, { status: 'failed', message: 'status 404' }, twoOnly]
+    for (const state of states) {
+      expect(render(comparison, state)).not.toContain('aria-label="Results per municipality"')
+    }
+  })
+})

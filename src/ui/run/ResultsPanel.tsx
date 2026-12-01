@@ -1,10 +1,12 @@
 // What the page shows after a run: the headline number (how much lower the infections
 // are than with "do nothing"), the infection curve, the two maps of bite infections per municipality
-// (with a details box for the municipality that is hovered, focused or tapped), the household dots
-// with the week slider (their outlines show the households of a municipality in the same way),
-// the adult and immature mosquitoes per person, and the note about how to read the size of the reduction.
+// (with a details box for the municipality that is hovered, focused or tapped), the results table of
+// all municipalities under them, the household dots with the week slider (their outlines show the
+// households of a municipality in the same way), the adult and immature mosquitoes per person, and the
+// note about how to read the size of the reduction.
 // It shows nothing until there is a comparison. If the map files are still loading or could not be
 // loaded, only the map spot shows a short note: the headline number and the charts are not affected.
+// The results table uses the same population file as the maps, so it shows under them or not at all.
 // The household dots need the same files, so they show nothing while the files load or if they fail.
 
 import { useEffect, useMemo, useState } from 'react'
@@ -12,6 +14,7 @@ import type { Comparison } from '../../state/curve'
 import { mapColumns } from '../../state/mapData'
 import type { MapFiles } from '../../state/mapData'
 import { municipalityDetails } from '../../state/municipalities'
+import { municipalityTable } from '../../state/municipalityTable'
 import type { MapDataState } from '../../state/useMapData'
 import { dotPositions } from '../map/dotPositions'
 import HouseholdDots from '../map/HouseholdDots'
@@ -23,6 +26,7 @@ import type { Playback } from '../map/weekPlayback'
 import HeadlineNumber from './HeadlineNumber'
 import InfectionChart from './InfectionChart'
 import MosquitoChart from './MosquitoChart'
+import MunicipalityResultsTable from './MunicipalityResultsTable'
 import ResultsNote from './ResultsNote'
 
 interface Props {
@@ -34,7 +38,7 @@ interface Props {
 const DOTS_WIDTH = 400
 const DOTS_HEIGHT = 360
 
-// Play moves one week every 100 ms (speed is added in 7.3)
+// Play moves one week every 100 ms (speed is added in 7.4)
 const PLAY_MS = 100
 
 function MapArea({ comparison, mapState }: { comparison: Comparison; mapState: MapDataState }) {
@@ -52,14 +56,14 @@ function MapArea({ comparison, mapState }: { comparison: Comparison; mapState: M
     return <p className="chart-note">The map does not match the number of municipalities in this run, so it is not shown.</p>
   }
   // mapColumns has checked that the run and the population file have the same number of municipalities,
-  // so municipalityDetails cannot throw here
+  // so municipalityDetails cannot throw here, and both lists have the same municipalities in the same order
+  const baselineDetails = municipalityDetails(population, comparison.baselineBitesByMunicipality)
+  const policyDetails = municipalityDetails(population, comparison.policyBitesByMunicipality)
   return (
-    <MapPair
-      map={map}
-      columns={columns}
-      baselineDetails={municipalityDetails(population, comparison.baselineBitesByMunicipality)}
-      policyDetails={municipalityDetails(population, comparison.policyBitesByMunicipality)}
-    />
+    <>
+      <MapPair map={map} columns={columns} baselineDetails={baselineDetails} policyDetails={policyDetails} />
+      <MunicipalityResultsTable rows={municipalityTable(baselineDetails, policyDetails)} />
+    </>
   )
 }
 
