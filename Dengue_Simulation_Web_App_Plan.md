@@ -502,14 +502,15 @@ The build goes in order. Each milestone is reached only when its "reached when" 
 - *Reached when:* map and dots update correctly as the run plays.
 
 ### M7: Full tool
-- **7.1 Per-municipality policy table.** Override cleaning and fogging for any municipality.
-- **7.2 Advanced assumptions panel.** Fogging strength placeholder, immature removal share, seed, surge on/off, with defaults and reset.
-- **7.3 Time slider.** Play, pause, speed, jump to a day or year. 6.2f already adds a simple week slider with play and pause for the household dots; 7.3 adds speed, jump by year and the map for a chosen week.
-- **7.4 Cleaning presets and saved presets.** The six policies in section 4, plus staff-saved ones.
-- **7.5 Fogging presets.** Different case triggers; this also completes research objective 3.
-- **7.6 Compare view.** Two policies side by side.
-- **7.7 Share and export.** Policy in the page link; results as CSV; charts as images.
-- **7.8 Real-vs-simulated overlay.** Optional, shown only if the privacy decision allows the case data to be published.
+- **7.1 Results table per municipality (added after the professor's feedback).** A table of all 12 municipalities under the two maps, sorted by the do-nothing infections from most to fewest. Decided: the professor first asked for results per municipality, and for only the top 3 as a fallback, so the table shows all 12; each row has the municipality name, the people in the simulation, the bite infections and the infections per 1,000 people for the do-nothing run and for your policy, and the change between them; it uses the same numbers as the maps and the details box (`municipalityDetails`), so nothing new is calculated and the engine does not change; the counts are simulated people, not real case numbers, and the table says so; it must fit at phone width without sideways scrolling. *Split into three steps.* **7.1a (state):** a plain function that joins the do-nothing and policy details and sorts them, with its tests (where it lives is decided when the code is open). **7.1b (component):** the table component with its CSS and tests. **7.1c (page):** `ResultsPanel.tsx` puts the table under the two maps, with changes in `resultsPanel.test.ts`, then the browser check (including phone width), the plan "Done" notes and one push.
+- **7.2 Per-municipality policy table.** Override cleaning and fogging for any municipality.
+- **7.3 Advanced assumptions panel.** Fogging strength placeholder, immature removal share, seed, surge on/off, with defaults and reset.
+- **7.4 Time slider.** Play, pause, speed, jump to a day or year. 6.2f already adds a simple week slider with play and pause for the household dots; 7.4 adds speed, jump by year and the map for a chosen week. (Older notes in 6.2 call this step 7.3, before the results table was added as 7.1.)
+- **7.5 Cleaning presets and saved presets.** The six policies in section 4, plus staff-saved ones.
+- **7.6 Fogging presets.** Different case triggers; this also completes research objective 3.
+- **7.7 Compare view.** Two policies side by side.
+- **7.8 Share and export.** Policy in the page link; results as CSV; charts as images.
+- **7.9 Real-vs-simulated overlay.** Optional, shown only if the privacy decision allows the case data to be published.
 - *Reached when:* every preset runs, per-municipality overrides change the results as expected, and the fogging presets give sensible results.
 
 ### M8: Released
@@ -574,6 +575,7 @@ Single runs of a random simulation can break "more cleaning never makes things w
 - **Data privacy:** may the barangay-level case data be published with the app? If not, the overlay is dropped or limited to municipality totals.
 - **Fogging strength in the Advanced panel:** keep it editable with the "not provided by PHO" label, or fix it until the PHO answers?
 - **Waste collection source:** where does the 7-day default in `policy_data.csv` come from, given that Q4 shows no ticked boxes?
+- **Other activities (professor's question):** the tool tests cleaning and fogging only. Which other activities does the PHO do, and are there numbers on their effect? Until then the tool says it tests cleaning and fogging only (a note on the page, with 7.1c or 7.3); the extra controls in 7.2, 7.3, 7.5 and 7.6 are still cleaning and fogging.
 
 ---
 
