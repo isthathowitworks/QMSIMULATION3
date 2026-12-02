@@ -5,7 +5,7 @@ import type { PolicyFile } from '../src/engine/policyData'
 import { DEFAULT_PARAMS } from '../src/engine/params'
 import type { Params } from '../src/engine/params'
 import { SNAPSHOT_EVERY } from '../src/engine/run'
-import { runJob } from '../src/engine/runJob'
+import { checkRequest, runJob } from '../src/engine/runJob'
 import type { EngineData, RunRequest, WorkerReply, DoneReply, ProgressReply } from '../src/engine/runJob'
 
 const HOUSEHOLDS = 40
@@ -168,11 +168,138 @@ describe('runJob', () => {
     expect(sum(result.foggingRounds)).toBe(0)
   })
 
+  // 7.2a: per-municipality lists (one entry per municipality, world order: A then B)
+
+  // compliance 1, so every household that is due really cleans and the counts do not depend on luck
+  function cleaningsOf(overrides: Partial<RunRequest>, params: Partial<Params> = {}): number {
+    const req = request(overrides, { compliance: 1, ...params })
+    return sum(doneOf(run(req).replies).result.cleanings)
+  }
+
+  it('7.2a a cleaning interval list of 0 and 0 means nobody cleans', () => {
+    expect(cleaningsOf({ cleaningIntervalsByMunicipality: [0, 0] })).toBe(0)
+  })
+
+  it('7.2a a cleaning interval list wins over the one-value interval', () => {
+    const req = { cleaningIntervalDays: 7, cleaningIntervalsByMunicipality: [0, 0] }
+    expect(cleaningsOf(req)).toBe(0)
+  })
+
+  it('7.2a a cleaning interval of 0 in one municipality stops cleaning only there', () => {
+    const both = cleaningsOf({ cleaningIntervalsByMunicipality: [7, 7] })
+    const onlyB = cleaningsOf({ cleaningIntervalsByMunicipality: [0, 7] })
+    expect(onlyB).toBeGreaterThan(0)
+    expect(onlyB).toBeLessThan(both)
+  })
+
+  it('7.2a a compliance list of 0 and 0 means nobody cleans, even with an interval', () => {
+    expect(cleaningsOf({ complianceByMunicipality: [0, 0] })).toBe(0)
+  })
+
+  it('7.2a a compliance of 0 in one municipality stops cleaning only there', () => {
+    const both = cleaningsOf({ complianceByMunicipality: [1, 1] })
+    const onlyA = cleaningsOf({ complianceByMunicipality: [1, 0] })
+    expect(onlyA).toBeGreaterThan(0)
+    expect(onlyA).toBeLessThan(both)
+  })
+
+  it('7.2a a fogging trigger list can stop fogging in one municipality only', () => {
+    const req = request({ foggingTriggersByMunicipality: [1000, 1] }, { ...IMPORTS, fogCoverage: 1 })
+    const rounds = doneOf(run(req).replies).result.foggingRounds
+    expect(rounds[0]).toBe(0)
+    expect(rounds[1]).toBeGreaterThan(0)
+  })
+
+  it('7.2a a fogging trigger list wins over the one-value trigger', () => {
+    const req = request(
+      { foggingTrigger: 1, foggingTriggersByMunicipality: [1000, 1000] },
+      { ...IMPORTS, fogCoverage: 1 },
+    )
+    expect(sum(doneOf(run(req).replies).result.foggingRounds)).toBe(0)
+  })
+
+  it('7.2a foggingOn false still means no fogging when a trigger list is given', () => {
+    const req = request(
+      { foggingOn: false, foggingTriggersByMunicipality: [1, 1] },
+      { ...IMPORTS, fogCoverage: 1 },
+    )
+    expect(sum(doneOf(run(req).replies).result.foggingRounds)).toBe(0)
+  })
+
+  it('7.2a lists with the same values as the policy file and the sliders give the same run', () => {
+    const params = { ...IMPORTS, fogCoverage: 1 }
+    const plain = doneOf(run(request({}, params)).replies).result
+    const lists = doneOf(
+      run(
+        request(
+          {
+            cleaningIntervalsByMunicipality: [7, 7],
+            complianceByMunicipality: [DEFAULT_PARAMS.compliance, DEFAULT_PARAMS.compliance],
+            foggingTriggersByMunicipality: [1, 1],
+          },
+          params,
+        ),
+      ).replies,
+    ).result
+    expect(Array.from(lists.cleanings)).toEqual(Array.from(plain.cleanings))
+    expect(Array.from(lists.onsets)).toEqual(Array.from(plain.onsets))
+    expect(Array.from(lists.foggingRounds)).toEqual(Array.from(plain.foggingRounds))
+    expect(Array.from(lists.adults)).toEqual(Array.from(plain.adults))
+  })
+
+  it('7.2a does not change the lists of the request', () => {
+    const intervals = [0, 7]
+    const compliance = [0.2, 0.9]
+    const triggers = [3, 4]
+    run(
+      request({
+        cleaningIntervalsByMunicipality: intervals,
+        complianceByMunicipality: compliance,
+        foggingTriggersByMunicipality: triggers,
+      }),
+    )
+    expect(intervals).toEqual([0, 7])
+    expect(compliance).toEqual([0.2, 0.9])
+    expect(triggers).toEqual([3, 4])
+  })
+
+  it('7.2a checkRequest accepts a list of any length when it is not told the municipality count', () => {
+    expect(checkRequest(request({ cleaningIntervalsByMunicipality: [7, 7, 7] }))).toBeNull()
+  })
+
+  it('7.2a checkRequest refuses a list of another length when it is told the municipality count', () => {
+    expect(checkRequest(request({ complianceByMunicipality: [0.5] }), 2)).toEqual(expect.any(String))
+    expect(checkRequest(request({ complianceByMunicipality: [0.5, 0.5] }), 2)).toBeNull()
+  })
+
+  it('7.2a the wrong-length message says how many municipalities there are', () => {
+    const { replies } = run(request({ foggingTriggersByMunicipality: [1, 1, 1] }))
+    expect(replies.length).toBe(1)
+    expect(replies[0]).toMatchObject({
+      type: 'error',
+      id: 7,
+      message: expect.stringContaining('2 municipalities'),
+    })
+  })
+
   const bad: [string, RunRequest][] = [
     ['compliance above 1', request({}, { compliance: 2 })],
     ['a seed that is not a whole number', request({ seed: 1.5 })],
     ['a negative cleaning interval', request({ cleaningIntervalDays: -1 })],
     ['a fogging trigger that is not a whole number', request({ foggingTrigger: 1.5 })],
+    ['a cleaning interval list of the wrong length', request({ cleaningIntervalsByMunicipality: [7, 7, 7] })],
+    ['a compliance list of the wrong length', request({ complianceByMunicipality: [0.5] })],
+    ['a fogging trigger list of the wrong length', request({ foggingTriggersByMunicipality: [1, 1, 1] })],
+    ['a negative interval in the list', request({ cleaningIntervalsByMunicipality: [-1, 7] })],
+    ['an interval in the list that is not a whole number', request({ cleaningIntervalsByMunicipality: [1.5, 7] })],
+    ['a compliance in the list above 1', request({ complianceByMunicipality: [1.2, 0.5] })],
+    ['a compliance in the list that is not a number', request({ complianceByMunicipality: [NaN, 0.5] })],
+    ['a negative trigger in the list', request({ foggingTriggersByMunicipality: [-1, 1] })],
+    ['a trigger in the list that is not a whole number', request({ foggingTriggersByMunicipality: [1.5, 1] })],
+    [
+      'a cleaning interval list that is not a list',
+      request({ cleaningIntervalsByMunicipality: 7 as unknown as number[] }),
+    ],
   ]
   for (const [name, req] of bad) {
     it(`rejects ${name} with one error message and no run`, () => {

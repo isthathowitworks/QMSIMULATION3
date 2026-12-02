@@ -19,6 +19,11 @@ export interface RunRequest {
   cleaningIntervalDays?: number // same for every municipality; 0 = no cleaning; leave out to use policy.json
   foggingOn?: boolean // default true; false = no fogging at all
   foggingTrigger?: number // reported cases in 7 days, same for every municipality; leave out to use policy.json
+  // Per municipality (7.2a): one entry for each municipality, in world order (World.municipalities).
+  // A list wins over the one-value field above it; leave a list out to use the one-value field.
+  cleaningIntervalsByMunicipality?: number[] // days between cleanings; 0 = no cleaning
+  complianceByMunicipality?: number[] // share of due households that really clean, 0 to 1
+  foggingTriggersByMunicipality?: number[] // reported cases in 7 days needed to fog
 }
 
 // Worker -> app
@@ -48,8 +53,27 @@ export interface EngineData {
   policyFile: PolicyFile
 }
 
+// Returns a plain-language problem with one per-municipality list, or null when it is fine.
+function checkList(
+  name: string,
+  list: number[] | undefined,
+  municipalityCount: number | undefined,
+  isValid: (value: number) => boolean,
+  rule: string,
+): string | null {
+  if (list === undefined) return null
+  if (!Array.isArray(list)) return `${name} must be a list`
+  if (municipalityCount !== undefined && list.length !== municipalityCount) {
+    return `${name} must have one entry for each of the ${municipalityCount} municipalities`
+  }
+  if (!list.every(isValid)) return `${name} ${rule}`
+  return null
+}
+
 // Returns a plain-language problem with the request, or null when it is fine.
-export function checkRequest(req: RunRequest): string | null {
+// `municipalityCount` (optional) is how many municipalities the world has; with it, a
+// per-municipality list of any other length is refused.
+export function checkRequest(req: RunRequest, municipalityCount?: number): string | null {
   if (!Number.isInteger(req.seed)) return 'seed must be a whole number'
   if (!(req.params.compliance >= 0 && req.params.compliance <= 1)) {
     return 'compliance must be between 0 and 1'
@@ -62,7 +86,29 @@ export function checkRequest(req: RunRequest): string | null {
   if (trigger !== undefined && !(Number.isInteger(trigger) && trigger >= 0)) {
     return 'fogging trigger must be a whole number, 0 or more'
   }
-  return null
+  return (
+    checkList(
+      'cleaning intervals by municipality',
+      req.cleaningIntervalsByMunicipality,
+      municipalityCount,
+      (v) => Number.isInteger(v) && v >= 0,
+      'must be whole numbers of days, 0 or more',
+    ) ??
+    checkList(
+      'compliance by municipality',
+      req.complianceByMunicipality,
+      municipalityCount,
+      (v) => v >= 0 && v <= 1,
+      'must be between 0 and 1',
+    ) ??
+    checkList(
+      'fogging triggers by municipality',
+      req.foggingTriggersByMunicipality,
+      municipalityCount,
+      (v) => Number.isInteger(v) && v >= 0,
+      'must be whole numbers, 0 or more',
+    )
+  )
 }
 
 // The memory blocks inside a result (15 of them). Handing these over (instead of copying them)
@@ -86,7 +132,7 @@ export function runJob(
 ): void {
   const id = request.id
   try {
-    const problem = checkRequest(request)
+    const problem = checkRequest(request, data.world.municipalities.length)
     if (problem) {
       post({ type: 'error', id, message: problem })
       return
@@ -96,14 +142,36 @@ export function runJob(
     const params: Params =
       request.foggingOn === false ? { ...request.params, fogCoverage: 0 } : request.params
 
+    // order of the settings: policy.json, then the one-value fields, then the per-municipality lists
     const policy = buildPolicyArrays(data.world, data.policyFile)
+    const householdMunicipality = data.world.householdMunicipality
+    const households = policy.intervals.length
+
     if (request.cleaningIntervalDays !== undefined) {
       policy.intervals.fill(request.cleaningIntervalDays)
     }
+    const intervalList = request.cleaningIntervalsByMunicipality
+    if (intervalList !== undefined) {
+      for (let h = 0; h < households; h++) {
+        policy.intervals[h] = intervalList[householdMunicipality[h]]
+      }
+    }
+
     if (request.foggingTrigger !== undefined) {
       policy.foggingTrigger.fill(request.foggingTrigger)
     }
-    const compliance = new Float64Array(policy.intervals.length).fill(params.compliance)
+    const triggerList = request.foggingTriggersByMunicipality
+    if (triggerList !== undefined) {
+      policy.foggingTrigger.set(triggerList)
+    }
+
+    const compliance = new Float64Array(households).fill(params.compliance)
+    const complianceList = request.complianceByMunicipality
+    if (complianceList !== undefined) {
+      for (let h = 0; h < households; h++) {
+        compliance[h] = complianceList[householdMunicipality[h]]
+      }
+    }
 
     const t0 = performance.now()
     const result = runSimulation(

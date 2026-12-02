@@ -11,6 +11,7 @@ import { RunCancelled } from '../worker/runClient'
 import type { Comparison } from './curve'
 import { compareRuns } from './curve'
 import type { PolicyControls } from './policyControls'
+import { withoutOverrides } from './policyControls'
 import { buildRunInput } from './runInput'
 
 export type RunStatus = 'idle' | 'running' | 'done' | 'cancelled' | 'error'
@@ -78,7 +79,8 @@ export function createRunController(
         let reference = baseline
         if (reference === null) {
           setState({ ...state, phase: 'baseline', daysDone: 0, totalDays: 0 })
-          const doNothing: PolicyControls = { ...controls, cleaningInterval: 0, foggingOn: false }
+          // the baseline ignores every per-municipality entry (7.2b), so it stays valid while they change
+          const doNothing: PolicyControls = { ...withoutOverrides(controls), cleaningInterval: 0, foggingOn: false }
           reference = await client.run(buildRunInput(doNothing, base, seed), onProgress)
           if (mine !== token) return
           baseline = reference

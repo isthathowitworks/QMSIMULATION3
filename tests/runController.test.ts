@@ -153,6 +153,50 @@ describe('createRunController', () => {
     expect(input.params.compliance).toBe(0.75)
   })
 
+  it('7.2b: the policy request carries the per-municipality lists, the baseline run ignores them', async () => {
+    const fake = fakeClient()
+    const c = createRunController(fake.client, loadOk, () => 42)
+    const started = c.start({
+      ...DEFAULT_CONTROLS,
+      perMunicipality: [
+        { cleaningInterval: 3, compliance: 0.9, foggingTrigger: 2 },
+        { cleaningInterval: 0, compliance: 0.1, foggingTrigger: 7 },
+      ],
+    })
+    await finishRuns(fake, baselineReply, reply)
+    await started
+    const [baselineInput, policyInput] = fake.inputs
+    expect('cleaningIntervalsByMunicipality' in baselineInput).toBe(false)
+    expect('complianceByMunicipality' in baselineInput).toBe(false)
+    expect('foggingTriggersByMunicipality' in baselineInput).toBe(false)
+    expect(baselineInput.cleaningIntervalDays).toBe(0)
+    expect(baselineInput.foggingOn).toBe(false)
+    expect(policyInput.cleaningIntervalsByMunicipality).toEqual([3, 0])
+    expect(policyInput.complianceByMunicipality).toEqual([0.9, 0.1])
+    expect(policyInput.foggingTriggersByMunicipality).toEqual([2, 7])
+    expect(policyInput.foggingOn).toBe(true)
+  })
+
+  it('7.2b: changing the per-municipality values keeps the baseline, so only the policy run is new', async () => {
+    const fake = fakeClient()
+    let seeds = 0
+    const c = createRunController(fake.client, loadOk, () => ++seeds)
+    const first = c.start(DEFAULT_CONTROLS)
+    await finishRuns(fake, baselineReply, reply)
+    await first
+    const second = c.start({
+      ...DEFAULT_CONTROLS,
+      perMunicipality: [{ cleaningInterval: 3, compliance: 0.9, foggingTrigger: 2 }],
+    })
+    await finishRuns(fake, makeReply(2))
+    await second
+    expect(fake.inputs).toHaveLength(3)
+    expect(fake.inputs[2].cleaningIntervalsByMunicipality).toEqual([3])
+    expect(fake.inputs[2].seed).toBe(1)
+    expect(seeds).toBe(1)
+    expect(c.getState().comparison?.percentReduction).toBe(80)
+  })
+
   it('compares the policy run with the baseline', async () => {
     const fake = fakeClient()
     const c = createRunController(fake.client, loadOk, () => 1)

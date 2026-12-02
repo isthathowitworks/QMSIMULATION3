@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { buildRunInput } from '../src/state/runInput'
-import { DEFAULT_CONTROLS } from '../src/state/policyControls'
+import { DEFAULT_CONTROLS, withSameValueForAll } from '../src/state/policyControls'
 import { DEFAULT_PARAMS } from '../src/engine/params'
 
 describe('buildRunInput', () => {
@@ -32,5 +32,57 @@ describe('buildRunInput', () => {
     const base = { ...DEFAULT_PARAMS }
     buildRunInput({ ...DEFAULT_CONTROLS, compliance: 0.9 }, base, 1)
     expect(base).toEqual(DEFAULT_PARAMS)
+  })
+
+  // ---- 7.2b: per-municipality values ----
+
+  it('7.2b: without per-municipality values no list is sent', () => {
+    const input = buildRunInput(DEFAULT_CONTROLS, DEFAULT_PARAMS, 1)
+    expect(input.cleaningIntervalsByMunicipality).toBeUndefined()
+    expect(input.complianceByMunicipality).toBeUndefined()
+    expect(input.foggingTriggersByMunicipality).toBeUndefined()
+    expect('cleaningIntervalsByMunicipality' in input).toBe(false)
+  })
+
+  it('7.2b: per-municipality values go out as three lists in the same order', () => {
+    const controls = {
+      ...DEFAULT_CONTROLS,
+      perMunicipality: [
+        { cleaningInterval: 3, compliance: 0.9, foggingTrigger: 2 },
+        { cleaningInterval: 0, compliance: 0.1, foggingTrigger: 7 },
+        { cleaningInterval: 14, compliance: 0.5, foggingTrigger: 20 },
+      ],
+    }
+    const input = buildRunInput(controls, DEFAULT_PARAMS, 1)
+    expect(input.cleaningIntervalsByMunicipality).toEqual([3, 0, 14])
+    expect(input.complianceByMunicipality).toEqual([0.9, 0.1, 0.5])
+    expect(input.foggingTriggersByMunicipality).toEqual([2, 7, 20])
+  })
+
+  it('7.2b: the one-value fields and fogging on or off are still sent next to the lists', () => {
+    const controls = {
+      ...withSameValueForAll({ ...DEFAULT_CONTROLS, cleaningInterval: 3, compliance: 0.75, foggingOn: false }, 2),
+    }
+    const input = buildRunInput(controls, DEFAULT_PARAMS, 9)
+    expect(input.cleaningIntervalDays).toBe(3)
+    expect(input.foggingOn).toBe(false)
+    expect(input.foggingTrigger).toBe(DEFAULT_CONTROLS.foggingTrigger)
+    expect(input.params.compliance).toBe(0.75)
+    expect(input.seed).toBe(9)
+    expect(input.complianceByMunicipality).toEqual([0.75, 0.75])
+  })
+
+  it('7.2b: an empty list of entries sends no lists', () => {
+    const input = buildRunInput({ ...DEFAULT_CONTROLS, perMunicipality: [] }, DEFAULT_PARAMS, 1)
+    expect('cleaningIntervalsByMunicipality' in input).toBe(false)
+    expect('complianceByMunicipality' in input).toBe(false)
+    expect('foggingTriggersByMunicipality' in input).toBe(false)
+  })
+
+  it('7.2b: the lists are copies, so later changes to the entries do not reach the request', () => {
+    const controls = withSameValueForAll(DEFAULT_CONTROLS, 2)
+    const input = buildRunInput(controls, DEFAULT_PARAMS, 1)
+    controls.perMunicipality![0].cleaningInterval = 30
+    expect(input.cleaningIntervalsByMunicipality).toEqual([7, 7])
   })
 })

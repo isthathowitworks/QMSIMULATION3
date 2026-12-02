@@ -88,3 +88,63 @@
   font-size: 14px;
   margin: 0;
 }
+
+/* Per-municipality table (7.2c). Fixed layout so it fits a 375 px phone with no sideways scrolling. */
+.muni-table {
+  width: 100%;
+}
+
+.muni-table table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.muni-table th,
+.muni-table td {
+  padding: 4px;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+  vertical-align: middle;
+}
+
+.muni-table thead th {
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  color: var(--text-h);
+}
+
+.muni-table thead th:first-child,
+.muni-table tbody th {
+  width: 30%;
+  text-align: left;
+}
+
+.muni-table tbody th {
+  font-weight: 500;
+  color: var(--text-h);
+}
+
+.muni-table input[type='number'] {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  padding: 4px;
+  text-align: center;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-h);
+}
+
+.muni-table input[type='number']:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.muni-table input[type='number']:disabled {
+  opacity: 0.5;
+}
