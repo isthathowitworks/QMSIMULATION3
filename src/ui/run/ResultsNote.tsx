@@ -12,7 +12,7 @@ interface Props {
 
 const TEXT: Record<Kind, string> = {
   always:
-    'This tool compares strategies. It does not forecast case counts. The biological rates are assumptions.',
+    'This tool compares strategies. It does not forecast case counts. The biological rates are assumptions. It tests cleaning and fogging only.',
   afterRun:
     'The settings were fitted to real cases while the real policy (weekly cleaning, fogging at 1 case) was running. Doing nothing is outside what the fit saw, so read the size of the reduction with care.',
 }

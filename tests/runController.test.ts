@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { DEFAULT_PARAMS } from '../src/engine/params'
 import type { Params } from '../src/engine/params'
 import type { DoneReply } from '../src/engine/runJob'
+import { defaultAdvanced } from '../src/state/advancedSettings'
 import { DEFAULT_CONTROLS } from '../src/state/policyControls'
 import { createRunController } from '../src/state/runController'
 import { RunCancelled } from '../src/worker/runClient'
@@ -428,5 +429,97 @@ describe('createRunController', () => {
     await flush()
     fake.report(30, 2000)
     expect(calls).toBe(1)
+  })
+
+  // ---- 7.3b: advanced settings ----
+
+  it('7.3b: with advanced settings both runs use its seed and the controller makes no seed of its own', async () => {
+    const fake = fakeClient()
+    let seeds = 0
+    const c = createRunController(fake.client, loadOk, () => ++seeds)
+    const started = c.start(DEFAULT_CONTROLS, defaultAdvanced(555))
+    await finishRuns(fake, baselineReply, reply)
+    await started
+    expect(fake.inputs[0].seed).toBe(555)
+    expect(fake.inputs[1].seed).toBe(555)
+    expect(seeds).toBe(0)
+  })
+
+  it('7.3b: both runs carry the advanced engine values', async () => {
+    const fake = fakeClient()
+    const c = createRunController(fake.client, loadOk, () => 1)
+    const advanced = { immatureRemoval: 0.4, foggingStrength: 0.8, surgeOn: false, seed: 9 }
+    const started = c.start(DEFAULT_CONTROLS, advanced)
+    await finishRuns(fake, baselineReply, reply)
+    await started
+    for (const input of fake.inputs) {
+      expect(input.params.cleanKill).toBe(0.4)
+      expect(input.params.fogKill).toBe(0.8)
+      expect(input.params.importSurgeOn).toBe(false)
+    }
+    // the baseline still has no cleaning and no fogging
+    expect(fake.inputs[0].cleaningIntervalDays).toBe(0)
+    expect(fake.inputs[0].foggingOn).toBe(false)
+  })
+
+  it('7.3b: changing the immature removal share or the fogging strength keeps the baseline', async () => {
+    const fake = fakeClient()
+    const c = createRunController(fake.client, loadOk, () => 1)
+    const first = c.start(DEFAULT_CONTROLS, defaultAdvanced(5))
+    await finishRuns(fake, baselineReply, reply)
+    await first
+    const second = c.start(DEFAULT_CONTROLS, { ...defaultAdvanced(5), immatureRemoval: 0.3, foggingStrength: 0.9 })
+    await finishRuns(fake, makeReply(2))
+    await second
+    expect(fake.inputs).toHaveLength(3)
+    expect(fake.inputs[2].params.cleanKill).toBe(0.3)
+    expect(fake.inputs[2].params.fogKill).toBe(0.9)
+    expect(c.getState().comparison?.percentReduction).toBe(80)
+  })
+
+  it('7.3b: the same advanced settings keep the baseline', async () => {
+    const fake = fakeClient()
+    const c = createRunController(fake.client, loadOk, () => 1)
+    const first = c.start(DEFAULT_CONTROLS, defaultAdvanced(5))
+    await finishRuns(fake, baselineReply, reply)
+    await first
+    const second = c.start({ ...DEFAULT_CONTROLS, cleaningInterval: 3 }, defaultAdvanced(5))
+    await finishRuns(fake, makeReply(2))
+    await second
+    expect(fake.inputs).toHaveLength(3)
+  })
+
+  it('7.3b: a different seed runs the baseline again, with the new seed', async () => {
+    const fake = fakeClient()
+    const c = createRunController(fake.client, loadOk, () => 1)
+    const first = c.start(DEFAULT_CONTROLS, defaultAdvanced(5))
+    await finishRuns(fake, baselineReply, reply)
+    await first
+    const second = c.start(DEFAULT_CONTROLS, defaultAdvanced(6))
+    await finishRuns(fake, makeReply(8), makeReply(2))
+    await second
+    expect(fake.inputs).toHaveLength(4)
+    expect(fake.inputs[2].seed).toBe(6)
+    expect(fake.inputs[2].cleaningIntervalDays).toBe(0)
+    expect(fake.inputs[2].foggingOn).toBe(false)
+    expect(fake.inputs[3].seed).toBe(6)
+    // the comparison uses the new baseline (8), not the old one (10)
+    expect(c.getState().comparison?.baselineTotal).toBe(8)
+    expect(c.getState().comparison?.percentReduction).toBe(75)
+  })
+
+  it('7.3b: switching the surge on or off runs the baseline again', async () => {
+    const fake = fakeClient()
+    const c = createRunController(fake.client, loadOk, () => 1)
+    const first = c.start(DEFAULT_CONTROLS, defaultAdvanced(5))
+    await finishRuns(fake, baselineReply, reply)
+    await first
+    const second = c.start(DEFAULT_CONTROLS, { ...defaultAdvanced(5), surgeOn: false })
+    await finishRuns(fake, makeReply(4), makeReply(2))
+    await second
+    expect(fake.inputs).toHaveLength(4)
+    expect(fake.inputs[2].params.importSurgeOn).toBe(false)
+    expect(fake.inputs[2].cleaningIntervalDays).toBe(0)
+    expect(c.getState().comparison?.baselineTotal).toBe(4)
   })
 })

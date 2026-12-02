@@ -2,12 +2,15 @@
 // loads the settings once, builds the requests and calls the run client.
 // A run is two engine runs with the same seed: the "do nothing" baseline (no cleaning,
 // no fogging), which is kept and reused while the controls change, and the policy run.
+// The baseline is run again when the seed or the surge switch changes (7.3b), because
+// those two change a run with no cleaning and no fogging too.
 // No React and no browser code in here, so a test can give in a fake client.
 
 import type { Params } from '../engine/params'
 import type { DoneReply } from '../engine/runJob'
 import type { RunClient } from '../worker/runClient'
 import { RunCancelled } from '../worker/runClient'
+import type { AdvancedSettings } from './advancedSettings'
 import type { Comparison } from './curve'
 import { compareRuns } from './curve'
 import type { PolicyControls } from './policyControls'
@@ -30,7 +33,9 @@ export interface RunState {
 export interface RunController {
   getState(): RunState
   subscribe(listener: () => void): () => void
-  start(controls: PolicyControls): Promise<void>
+  // `advanced` (7.3b) is optional: with it the run uses its seed, immature removal share,
+  // fogging strength and surge switch; without it the controller keeps its own seed.
+  start(controls: PolicyControls, advanced?: AdvancedSettings): Promise<void>
   cancel(): void
 }
 
@@ -43,8 +48,9 @@ export function createRunController(
 ): RunController {
   let state: RunState = IDLE
   let base: Params | null = null
-  let seed: number | null = null // made on the first start and kept, so the baseline stays valid
-  let baseline: DoneReply | null = null // the "do nothing" run for this seed
+  let ownSeed: number | null = null // made on the first start without advanced settings and kept
+  let baseline: DoneReply | null = null // the "do nothing" run
+  let baselineKey: string | null = null // the seed and surge switch the baseline was run with
   let token = 0 // a start or a cancel makes older runs stale
   const listeners = new Set<() => void>()
 
@@ -64,30 +70,41 @@ export function createRunController(
       }
     },
 
-    async start(controls) {
+    async start(controls, advanced) {
       if (state.status === 'running') return
       const mine = ++token
       setState({ status: 'running', daysDone: 0, totalDays: 0, phase: null, result: null, comparison: null })
       try {
         base ??= await loadBase()
         if (mine !== token) return
-        seed ??= makeSeed()
+
+        let runSeed: number
+        if (advanced !== undefined) {
+          runSeed = advanced.seed
+        } else {
+          ownSeed ??= makeSeed()
+          runSeed = ownSeed
+        }
+        // the baseline stays valid for the same seed and the same surge switch
+        const key = `${runSeed}|${advanced?.surgeOn ?? base.importSurgeOn}`
+
         const onProgress = (daysDone: number, totalDays: number) => {
           if (mine === token) setState({ ...state, daysDone, totalDays })
         }
 
-        let reference = baseline
+        let reference = baselineKey === key ? baseline : null
         if (reference === null) {
           setState({ ...state, phase: 'baseline', daysDone: 0, totalDays: 0 })
           // the baseline ignores every per-municipality entry (7.2b), so it stays valid while they change
           const doNothing: PolicyControls = { ...withoutOverrides(controls), cleaningInterval: 0, foggingOn: false }
-          reference = await client.run(buildRunInput(doNothing, base, seed), onProgress)
+          reference = await client.run(buildRunInput(doNothing, base, runSeed, advanced), onProgress)
           if (mine !== token) return
           baseline = reference
+          baselineKey = key
         }
 
         setState({ ...state, phase: 'policy', daysDone: 0, totalDays: 0 })
-        const reply = await client.run(buildRunInput(controls, base, seed), onProgress)
+        const reply = await client.run(buildRunInput(controls, base, runSeed, advanced), onProgress)
         if (mine !== token) return
         const comparison = compareRuns(reference.result, reply.result)
         setState({ ...state, status: 'done', phase: null, result: reply, comparison })

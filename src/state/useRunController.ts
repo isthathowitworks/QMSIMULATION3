@@ -4,26 +4,25 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { createSimWorker } from '../worker/workerFactory'
 import { createRunClient } from '../worker/runClient'
+import type { AdvancedSettings } from './advancedSettings'
+import { randomSeed } from './advancedSettings'
 import type { PolicyControls } from './policyControls'
 import { loadParams } from './loadParams'
 import { createRunController } from './runController'
 import type { RunState } from './runController'
 
-// A whole number, as the engine asks for.
-function makeSeed(): number {
-  return Math.floor(Math.random() * 1_000_000_000)
-}
-
 export interface UseRunController {
   state: RunState
-  start: (controls: PolicyControls) => void
+  // `advanced` (7.3b) is optional: with it the run uses its seed, immature removal share,
+  // fogging strength and surge switch.
+  start: (controls: PolicyControls, advanced?: AdvancedSettings) => void
   cancel: () => void
 }
 
 // `baseUrl` is import.meta.env.BASE_URL, given in by App.tsx.
 export function useRunController(baseUrl: string): UseRunController {
   const [controller] = useState(() =>
-    createRunController(createRunClient(createSimWorker), () => loadParams(baseUrl), makeSeed),
+    createRunController(createRunClient(createSimWorker), () => loadParams(baseUrl), () => randomSeed()),
   )
   const state = useSyncExternalStore(controller.subscribe, controller.getState, controller.getState)
 
@@ -32,8 +31,8 @@ export function useRunController(baseUrl: string): UseRunController {
 
   return {
     state,
-    start: (controls) => {
-      void controller.start(controls)
+    start: (controls, advanced) => {
+      void controller.start(controls, advanced)
     },
     cancel: () => controller.cancel(),
   }

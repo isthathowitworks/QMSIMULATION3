@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { buildRunInput } from '../src/state/runInput'
 import { DEFAULT_CONTROLS, withSameValueForAll } from '../src/state/policyControls'
+import { defaultAdvanced } from '../src/state/advancedSettings'
 import { DEFAULT_PARAMS } from '../src/engine/params'
 
 describe('buildRunInput', () => {
@@ -84,5 +85,52 @@ describe('buildRunInput', () => {
     const input = buildRunInput(controls, DEFAULT_PARAMS, 1)
     controls.perMunicipality![0].cleaningInterval = 30
     expect(input.cleaningIntervalsByMunicipality).toEqual([7, 7])
+  })
+
+  // ---- 7.3b: advanced settings ----
+
+  it('7.3b: without advanced settings the three engine values stay as in the base', () => {
+    const input = buildRunInput(DEFAULT_CONTROLS, DEFAULT_PARAMS, 1)
+    expect(input.params.cleanKill).toBe(DEFAULT_PARAMS.cleanKill)
+    expect(input.params.fogKill).toBe(DEFAULT_PARAMS.fogKill)
+    expect(input.params.importSurgeOn).toBe(DEFAULT_PARAMS.importSurgeOn)
+  })
+
+  it('7.3b: the advanced settings replace cleanKill, fogKill and importSurgeOn, and nothing else', () => {
+    const advanced = { immatureRemoval: 0.4, foggingStrength: 0.8, surgeOn: false, seed: 5 }
+    const input = buildRunInput(DEFAULT_CONTROLS, DEFAULT_PARAMS, 1, advanced)
+    expect(input.params.cleanKill).toBe(0.4)
+    expect(input.params.fogKill).toBe(0.8)
+    expect(input.params.importSurgeOn).toBe(false)
+    expect(input.params).toEqual({
+      ...DEFAULT_PARAMS,
+      compliance: DEFAULT_CONTROLS.compliance,
+      cleanKill: 0.4,
+      fogKill: 0.8,
+      importSurgeOn: false,
+    })
+  })
+
+  it('7.3b: the seed of the request is the seed that is given in, not the one in the advanced settings', () => {
+    const input = buildRunInput(DEFAULT_CONTROLS, DEFAULT_PARAMS, 77, defaultAdvanced(5))
+    expect(input.seed).toBe(77)
+  })
+
+  it('7.3b: the compliance slider still replaces the base compliance next to the advanced settings', () => {
+    const input = buildRunInput({ ...DEFAULT_CONTROLS, compliance: 0.26 }, DEFAULT_PARAMS, 1, defaultAdvanced(1))
+    expect(input.params.compliance).toBe(0.26)
+  })
+
+  it('7.3b: the starting position of the advanced settings gives the same engine values as the base', () => {
+    const input = buildRunInput(DEFAULT_CONTROLS, DEFAULT_PARAMS, 1, defaultAdvanced(1))
+    expect(input.params).toEqual({ ...DEFAULT_PARAMS, compliance: DEFAULT_CONTROLS.compliance })
+  })
+
+  it('7.3b: does not change the base settings or the advanced settings', () => {
+    const base = { ...DEFAULT_PARAMS }
+    const advanced = { immatureRemoval: 0.1, foggingStrength: 0.2, surgeOn: false, seed: 3 }
+    buildRunInput(DEFAULT_CONTROLS, base, 1, advanced)
+    expect(base).toEqual(DEFAULT_PARAMS)
+    expect(advanced).toEqual({ immatureRemoval: 0.1, foggingStrength: 0.2, surgeOn: false, seed: 3 })
   })
 })

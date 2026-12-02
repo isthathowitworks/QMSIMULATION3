@@ -34,4 +34,14 @@ describe('ResultsNote', () => {
     expect(render('afterRun')).toContain('role="note"')
     expect(render('afterRun')).toContain('results-note-after-run')
   })
+
+  // ---- 7.3d: the tool tests cleaning and fogging only ----
+
+  it('7.3d: the always-visible note says the tool tests cleaning and fogging only', () => {
+    expect(render('always')).toContain('It tests cleaning and fogging only.')
+  })
+
+  it('7.3d: the after-a-run note does not repeat that sentence', () => {
+    expect(render('afterRun')).not.toContain('cleaning and fogging only')
+  })
 })
