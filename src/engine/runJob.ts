@@ -9,6 +9,7 @@ import type { Params } from './params'
 import type { RunResult } from './run'
 import { buildPolicyArrays } from './policyData'
 import { runSimulation } from './run'
+import { shiftWeather } from './weather'
 
 // App -> worker
 export interface RunRequest {
@@ -24,6 +25,10 @@ export interface RunRequest {
   cleaningIntervalsByMunicipality?: number[] // days between cleanings; 0 = no cleaning
   complianceByMunicipality?: number[] // share of due households that really clean, 0 to 1
   foggingTriggersByMunicipality?: number[] // reported cases in 7 days needed to fog
+  // What-if weather (7.4a): laid over the real weather record. Leave both out (or 0 and 1)
+  // for the real weather. The warm-up before the record uses the shifted weather too.
+  temperatureShiftC?: number // degrees added to the temperature of every day (negative = cooler)
+  rainMultiplier?: number // every day's rain is multiplied by this; 0 or more, 1 = real rain
 }
 
 // Worker -> app
@@ -85,6 +90,17 @@ export function checkRequest(req: RunRequest, municipalityCount?: number): strin
   const trigger = req.foggingTrigger
   if (trigger !== undefined && !(Number.isInteger(trigger) && trigger >= 0)) {
     return 'fogging trigger must be a whole number, 0 or more'
+  }
+  const shift = req.temperatureShiftC
+  if (shift !== undefined && !(typeof shift === 'number' && Number.isFinite(shift))) {
+    return 'temperature shift must be a number'
+  }
+  const rainFactor = req.rainMultiplier
+  if (
+    rainFactor !== undefined &&
+    !(typeof rainFactor === 'number' && Number.isFinite(rainFactor) && rainFactor >= 0)
+  ) {
+    return 'rain multiplier must be a number, 0 or more'
   }
   return (
     checkList(
@@ -173,9 +189,13 @@ export function runJob(
       }
     }
 
+    // what-if weather (7.4a): a shifted copy; the weather the worker keeps is left alone,
+    // and with no shift this is the same object, so the run is as before
+    const weather = shiftWeather(data.weather, request.temperatureShiftC, request.rainMultiplier)
+
     const t0 = performance.now()
     const result = runSimulation(
-      data.world, data.weather, policy, data.policyFile.centroids, compliance, params, request.seed,
+      data.world, weather, policy, data.policyFile.centroids, compliance, params, request.seed,
       (daysDone, totalDays) => post({ type: 'progress', id, daysDone, totalDays }),
     )
     const seconds = (performance.now() - t0) / 1000

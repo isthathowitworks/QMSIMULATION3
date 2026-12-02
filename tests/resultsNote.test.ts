@@ -44,4 +44,25 @@ describe('ResultsNote', () => {
   it('7.3d: the after-a-run note does not repeat that sentence', () => {
     expect(render('afterRun')).not.toContain('cleaning and fogging only')
   })
+
+  // ---- 7.4d: a weather scenario is an assumption ----
+
+  it('7.4d: the always-visible note says a weather scenario is an assumption', () => {
+    expect(render('always')).toContain('A weather scenario is an assumption.')
+  })
+
+  it('7.4d: the weather line comes after the cleaning and fogging line, and the old text is still there', () => {
+    const markup = render('always')
+    expect(markup.indexOf('It tests cleaning and fogging only.')).toBeGreaterThan(-1)
+    expect(markup.indexOf('A weather scenario is an assumption.')).toBeGreaterThan(
+      markup.indexOf('It tests cleaning and fogging only.'),
+    )
+    expect(markup).toContain('This tool compares strategies.')
+    expect(markup).toContain('It does not forecast case counts.')
+    expect(markup).toContain('The biological rates are assumptions.')
+  })
+
+  it('7.4d: the after-a-run note does not get the weather line', () => {
+    expect(render('afterRun')).not.toContain('weather scenario')
+  })
 })

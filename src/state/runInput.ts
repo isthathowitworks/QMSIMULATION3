@@ -13,6 +13,8 @@ import type { PolicyControls } from './policyControls'
 // With `advanced` (7.3b) the immature removal share, the fogging strength and the surge
 // switch replace the base values of cleanKill, fogKill and importSurgeOn. The seed is not
 // taken from `advanced`: the caller gives it in as `seed`.
+// With `advanced` the what-if weather (7.4b) goes out too, as temperatureShiftC and
+// rainMultiplier; without it no weather fields are sent and the engine uses the real weather.
 export function buildRunInput(
   controls: PolicyControls,
   base: Params,
@@ -31,6 +33,10 @@ export function buildRunInput(
     cleaningIntervalDays: controls.cleaningInterval,
     foggingOn: controls.foggingOn,
     foggingTrigger: controls.foggingTrigger,
+  }
+  if (advanced !== undefined) {
+    input.temperatureShiftC = advanced.temperatureShiftC
+    input.rainMultiplier = advanced.rainMultiplier
   }
   const rows = controls.perMunicipality
   if (rows !== undefined && rows.length > 0) {

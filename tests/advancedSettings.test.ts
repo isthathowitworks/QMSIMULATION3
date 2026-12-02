@@ -1,6 +1,12 @@
 import { describe, it, expect } from 'vitest'
 import {
+  DEFAULT_RAIN_MULTIPLIER,
+  DEFAULT_TEMPERATURE_SHIFT,
+  MAX_RAIN_MULTIPLIER,
   MAX_SEED,
+  MAX_TEMPERATURE_SHIFT,
+  MIN_RAIN_MULTIPLIER,
+  MIN_TEMPERATURE_SHIFT,
   clampAdvanced,
   defaultAdvanced,
   randomSeed,
@@ -13,6 +19,8 @@ const NORMAL: AdvancedSettings = {
   foggingStrength: 0.8,
   surgeOn: false,
   seed: 123,
+  temperatureShiftC: 1.5,
+  rainMultiplier: 1.25,
 }
 
 describe('randomSeed', () => {
@@ -106,5 +114,88 @@ describe('clampAdvanced', () => {
     const input = { ...NORMAL, immatureRemoval: 2 }
     clampAdvanced(input)
     expect(input.immatureRemoval).toBe(2)
+  })
+})
+
+// ---- 7.4b: the what-if weather ----
+
+describe('weather values (7.4b)', () => {
+  it('7.4b: the ranges are -3 to +3 degrees and 0.5 to 2 times the rain', () => {
+    expect(MIN_TEMPERATURE_SHIFT).toBe(-3)
+    expect(MAX_TEMPERATURE_SHIFT).toBe(3)
+    expect(MIN_RAIN_MULTIPLIER).toBe(0.5)
+    expect(MAX_RAIN_MULTIPLIER).toBe(2)
+  })
+
+  it('7.4b: the starting position is the real weather: no shift and the real rain', () => {
+    expect(DEFAULT_TEMPERATURE_SHIFT).toBe(0)
+    expect(DEFAULT_RAIN_MULTIPLIER).toBe(1)
+    const a = defaultAdvanced(1)
+    expect(a.temperatureShiftC).toBe(0)
+    expect(a.rainMultiplier).toBe(1)
+  })
+
+  it('7.4b: the starting position is inside the ranges', () => {
+    expect(DEFAULT_TEMPERATURE_SHIFT).toBeGreaterThanOrEqual(MIN_TEMPERATURE_SHIFT)
+    expect(DEFAULT_TEMPERATURE_SHIFT).toBeLessThanOrEqual(MAX_TEMPERATURE_SHIFT)
+    expect(DEFAULT_RAIN_MULTIPLIER).toBeGreaterThanOrEqual(MIN_RAIN_MULTIPLIER)
+    expect(DEFAULT_RAIN_MULTIPLIER).toBeLessThanOrEqual(MAX_RAIN_MULTIPLIER)
+  })
+
+  it('7.4b: values inside the ranges stay as they are, also with decimals and at the ends', () => {
+    expect(clampAdvanced({ ...NORMAL, temperatureShiftC: -0.5, rainMultiplier: 0.75 })).toMatchObject({
+      temperatureShiftC: -0.5,
+      rainMultiplier: 0.75,
+    })
+    expect(clampAdvanced({ ...NORMAL, temperatureShiftC: -3, rainMultiplier: 0.5 })).toMatchObject({
+      temperatureShiftC: -3,
+      rainMultiplier: 0.5,
+    })
+    expect(clampAdvanced({ ...NORMAL, temperatureShiftC: 3, rainMultiplier: 2 })).toMatchObject({
+      temperatureShiftC: 3,
+      rainMultiplier: 2,
+    })
+  })
+
+  it('7.4b: a temperature shift outside the range is kept at the nearest end', () => {
+    expect(clampAdvanced({ ...NORMAL, temperatureShiftC: -10 }).temperatureShiftC).toBe(-3)
+    expect(clampAdvanced({ ...NORMAL, temperatureShiftC: 10 }).temperatureShiftC).toBe(3)
+  })
+
+  it('7.4b: a rain multiplier outside the range is kept at the nearest end', () => {
+    expect(clampAdvanced({ ...NORMAL, rainMultiplier: 0 }).rainMultiplier).toBe(0.5)
+    expect(clampAdvanced({ ...NORMAL, rainMultiplier: -1 }).rainMultiplier).toBe(0.5)
+    expect(clampAdvanced({ ...NORMAL, rainMultiplier: 5 }).rainMultiplier).toBe(2)
+  })
+
+  it('7.4b: a weather value that is not a number falls back to the real weather', () => {
+    const a = clampAdvanced({ ...NORMAL, temperatureShiftC: NaN, rainMultiplier: NaN })
+    expect(a.temperatureShiftC).toBe(0)
+    expect(a.rainMultiplier).toBe(1)
+    const b = clampAdvanced({ ...NORMAL, temperatureShiftC: Infinity, rainMultiplier: -Infinity })
+    expect(b.temperatureShiftC).toBe(0)
+    expect(b.rainMultiplier).toBe(1)
+  })
+
+  it('7.4b: a weather value that is text falls back to the real weather', () => {
+    const a = clampAdvanced({
+      ...NORMAL,
+      temperatureShiftC: '2' as unknown as number,
+      rainMultiplier: '1.5' as unknown as number,
+    })
+    expect(a.temperatureShiftC).toBe(0)
+    expect(a.rainMultiplier).toBe(1)
+  })
+
+  it('7.4b: clamping the weather values changes nothing else', () => {
+    const a = clampAdvanced({ ...NORMAL, temperatureShiftC: 99, rainMultiplier: 99 })
+    expect(a).toEqual({ ...NORMAL, temperatureShiftC: 3, rainMultiplier: 2 })
+  })
+
+  it('7.4b: does not change the object it is given', () => {
+    const input = { ...NORMAL, temperatureShiftC: 99, rainMultiplier: 99 }
+    clampAdvanced(input)
+    expect(input.temperatureShiftC).toBe(99)
+    expect(input.rainMultiplier).toBe(99)
   })
 })

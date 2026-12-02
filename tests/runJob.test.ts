@@ -324,3 +324,99 @@ describe('runJob', () => {
     })
   })
 })
+
+// ---- 7.4a: what-if weather ----
+
+describe('runJob what-if weather (7.4a)', () => {
+  it('a shift of 0 and a multiplier of 1 give the same run as leaving the fields out', () => {
+    const plain = doneOf(run(request({}, IMPORTS)).replies).result
+    const noShift = doneOf(
+      run(request({ temperatureShiftC: 0, rainMultiplier: 1 }, IMPORTS)).replies,
+    ).result
+    expect(Array.from(noShift.adults)).toEqual(Array.from(plain.adults))
+    expect(Array.from(noShift.immatures)).toEqual(Array.from(plain.immatures))
+    expect(Array.from(noShift.onsets)).toEqual(Array.from(plain.onsets))
+    expect(Array.from(noShift.householdStates)).toEqual(Array.from(plain.householdStates))
+  })
+
+  it('the same what-if request gives the same run', () => {
+    const req = () => request({ temperatureShiftC: 2, rainMultiplier: 1.5 }, IMPORTS)
+    const a = doneOf(run(req()).replies).result
+    const b = doneOf(run(req()).replies).result
+    expect(Array.from(b.adults)).toEqual(Array.from(a.adults))
+    expect(Array.from(b.onsets)).toEqual(Array.from(a.onsets))
+  })
+
+  it('a cooler and drier weather gives fewer adult mosquitoes than the real weather', () => {
+    const real = doneOf(run(request({}, IMPORTS)).replies).result
+    const coolDry = doneOf(
+      run(request({ temperatureShiftC: -10, rainMultiplier: 0 }, IMPORTS)).replies,
+    ).result
+    expect(sum(coolDry.adults)).toBeLessThan(sum(real.adults))
+  })
+
+  it('no rain gives fewer immature mosquitoes than the real rain', () => {
+    const real = doneOf(run(request({}, IMPORTS)).replies).result
+    const dry = doneOf(run(request({ rainMultiplier: 0 }, IMPORTS)).replies).result
+    expect(sum(dry.immatures)).toBeLessThan(sum(real.immatures))
+  })
+
+  it('a temperature shift alone changes the run', () => {
+    const real = doneOf(run(request({}, IMPORTS)).replies).result
+    const cooler = doneOf(run(request({ temperatureShiftC: -10 }, IMPORTS)).replies).result
+    expect(Array.from(cooler.adults)).not.toEqual(Array.from(real.adults))
+  })
+
+  it('the weather the worker keeps is not changed by a what-if run', () => {
+    const t2m = Array.from(data.weather.t2m)
+    const rain = Array.from(data.weather.rain)
+    const rain14 = Array.from(data.weather.rain14)
+    const before = doneOf(run(request({}, IMPORTS)).replies).result
+    run(request({ temperatureShiftC: 3, rainMultiplier: 2 }, IMPORTS))
+    expect(Array.from(data.weather.t2m)).toEqual(t2m)
+    expect(Array.from(data.weather.rain)).toEqual(rain)
+    expect(Array.from(data.weather.rain14)).toEqual(rain14)
+    const after = doneOf(run(request({}, IMPORTS)).replies).result
+    expect(Array.from(after.adults)).toEqual(Array.from(before.adults))
+  })
+
+  it('does not change the request', () => {
+    const req = request({ temperatureShiftC: 2, rainMultiplier: 1.5 })
+    run(req)
+    expect(req.temperatureShiftC).toBe(2)
+    expect(req.rainMultiplier).toBe(1.5)
+  })
+
+  it('checkRequest accepts no weather fields, a cooler weather and a rain multiplier of 0', () => {
+    expect(checkRequest(request())).toBeNull()
+    expect(checkRequest(request({ temperatureShiftC: -3 }))).toBeNull()
+    expect(checkRequest(request({ temperatureShiftC: 3, rainMultiplier: 2 }))).toBeNull()
+    expect(checkRequest(request({ rainMultiplier: 0 }))).toBeNull()
+  })
+
+  it('the message for a bad temperature shift says "temperature shift"', () => {
+    expect(checkRequest(request({ temperatureShiftC: NaN }))).toContain('temperature shift')
+  })
+
+  it('the message for a bad rain multiplier says "rain multiplier"', () => {
+    expect(checkRequest(request({ rainMultiplier: -0.5 }))).toContain('rain multiplier')
+  })
+
+  const badWeather: [string, RunRequest][] = [
+    ['a temperature shift that is not a number', request({ temperatureShiftC: NaN })],
+    ['an infinite temperature shift', request({ temperatureShiftC: Infinity })],
+    ['a temperature shift that is text', request({ temperatureShiftC: '2' as unknown as number })],
+    ['a rain multiplier that is not a number', request({ rainMultiplier: NaN })],
+    ['a negative rain multiplier', request({ rainMultiplier: -0.5 })],
+    ['an infinite rain multiplier', request({ rainMultiplier: Infinity })],
+    ['a rain multiplier that is text', request({ rainMultiplier: '2' as unknown as number })],
+  ]
+  for (const [name, req] of badWeather) {
+    it(`rejects ${name} with one error message and no run`, () => {
+      const { replies } = run(req)
+      expect(replies.length).toBe(1)
+      expect(replies[0].type).toBe('error')
+      expect(replies[0].id).toBe(7)
+    })
+  }
+})

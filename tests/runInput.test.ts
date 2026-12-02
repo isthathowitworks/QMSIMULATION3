@@ -97,7 +97,14 @@ describe('buildRunInput', () => {
   })
 
   it('7.3b: the advanced settings replace cleanKill, fogKill and importSurgeOn, and nothing else', () => {
-    const advanced = { immatureRemoval: 0.4, foggingStrength: 0.8, surgeOn: false, seed: 5 }
+    const advanced = {
+      immatureRemoval: 0.4,
+      foggingStrength: 0.8,
+      surgeOn: false,
+      seed: 5,
+      temperatureShiftC: 0,
+      rainMultiplier: 1,
+    }
     const input = buildRunInput(DEFAULT_CONTROLS, DEFAULT_PARAMS, 1, advanced)
     expect(input.params.cleanKill).toBe(0.4)
     expect(input.params.fogKill).toBe(0.8)
@@ -128,9 +135,75 @@ describe('buildRunInput', () => {
 
   it('7.3b: does not change the base settings or the advanced settings', () => {
     const base = { ...DEFAULT_PARAMS }
-    const advanced = { immatureRemoval: 0.1, foggingStrength: 0.2, surgeOn: false, seed: 3 }
+    const advanced = {
+      immatureRemoval: 0.1,
+      foggingStrength: 0.2,
+      surgeOn: false,
+      seed: 3,
+      temperatureShiftC: 0,
+      rainMultiplier: 1,
+    }
     buildRunInput(DEFAULT_CONTROLS, base, 1, advanced)
     expect(base).toEqual(DEFAULT_PARAMS)
-    expect(advanced).toEqual({ immatureRemoval: 0.1, foggingStrength: 0.2, surgeOn: false, seed: 3 })
+    expect(advanced).toEqual({
+      immatureRemoval: 0.1,
+      foggingStrength: 0.2,
+      surgeOn: false,
+      seed: 3,
+      temperatureShiftC: 0,
+      rainMultiplier: 1,
+    })
+  })
+
+  // ---- 7.4b: what-if weather ----
+
+  it('7.4b: without advanced settings no weather fields are sent', () => {
+    const input = buildRunInput(DEFAULT_CONTROLS, DEFAULT_PARAMS, 1)
+    expect('temperatureShiftC' in input).toBe(false)
+    expect('rainMultiplier' in input).toBe(false)
+  })
+
+  it('7.4b: the weather values of the advanced settings are sent as they are', () => {
+    const advanced = { ...defaultAdvanced(5), temperatureShiftC: -2.5, rainMultiplier: 1.75 }
+    const input = buildRunInput(DEFAULT_CONTROLS, DEFAULT_PARAMS, 1, advanced)
+    expect(input.temperatureShiftC).toBe(-2.5)
+    expect(input.rainMultiplier).toBe(1.75)
+  })
+
+  it('7.4b: the starting position sends no shift (0) and the real rain (1)', () => {
+    const input = buildRunInput(DEFAULT_CONTROLS, DEFAULT_PARAMS, 1, defaultAdvanced(1))
+    expect(input.temperatureShiftC).toBe(0)
+    expect(input.rainMultiplier).toBe(1)
+  })
+
+  it('7.4b: the weather values are not put into the engine settings', () => {
+    const advanced = { ...defaultAdvanced(5), temperatureShiftC: 2, rainMultiplier: 1.5 }
+    const input = buildRunInput(DEFAULT_CONTROLS, DEFAULT_PARAMS, 1, advanced)
+    expect(input.params).toEqual({ ...DEFAULT_PARAMS, compliance: DEFAULT_CONTROLS.compliance })
+    expect('temperatureShiftC' in input.params).toBe(false)
+    expect('rainMultiplier' in input.params).toBe(false)
+  })
+
+  it('7.4b: the weather values are sent next to the per-municipality lists', () => {
+    const advanced = { ...defaultAdvanced(5), temperatureShiftC: 1, rainMultiplier: 0.5 }
+    const input = buildRunInput(withSameValueForAll(DEFAULT_CONTROLS, 2), DEFAULT_PARAMS, 1, advanced)
+    expect(input.temperatureShiftC).toBe(1)
+    expect(input.rainMultiplier).toBe(0.5)
+    expect(input.cleaningIntervalsByMunicipality).toEqual([7, 7])
+  })
+
+  it('7.4b: the compliance, the seed and the policy fields are the same with or without the weather values', () => {
+    const plain = buildRunInput(DEFAULT_CONTROLS, DEFAULT_PARAMS, 9, defaultAdvanced(1))
+    const weather = buildRunInput(
+      DEFAULT_CONTROLS,
+      DEFAULT_PARAMS,
+      9,
+      { ...defaultAdvanced(1), temperatureShiftC: 3, rainMultiplier: 2 },
+    )
+    expect(weather.seed).toBe(plain.seed)
+    expect(weather.params).toEqual(plain.params)
+    expect(weather.cleaningIntervalDays).toBe(plain.cleaningIntervalDays)
+    expect(weather.foggingOn).toBe(plain.foggingOn)
+    expect(weather.foggingTrigger).toBe(plain.foggingTrigger)
   })
 })

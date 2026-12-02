@@ -30,3 +30,23 @@ export function buildWeather(file: WeatherFile): Weather {
   const rain = Float64Array.from(file.rain)
   return { start: file.start, days: file.days, t2m, rain, rain14: rolling14(rain) }
 }
+
+// A what-if weather (7.4a): the real record with every day's temperature moved by
+// `temperatureShiftC` degrees and every day's rain multiplied by `rainMultiplier`.
+// The yearly wet and dry seasons stay, because the shift is laid over the real days.
+// The 14-day rain sums are worked out again from the new rain.
+// With no shift (0 and 1) the weather that was given in comes back as it is.
+// The weather that is given in is never changed: the worker keeps it for every run.
+export function shiftWeather(
+  weather: Weather,
+  temperatureShiftC: number = 0,
+  rainMultiplier: number = 1,
+): Weather {
+  const hotter = temperatureShiftC !== 0
+  const rainier = rainMultiplier !== 1
+  if (!hotter && !rainier) return weather
+  const t2m = hotter ? weather.t2m.map((v) => v + temperatureShiftC) : weather.t2m
+  const rain = rainier ? weather.rain.map((v) => v * rainMultiplier) : weather.rain
+  const rain14 = rainier ? rolling14(rain) : weather.rain14
+  return { start: weather.start, days: weather.days, t2m, rain, rain14 }
+}

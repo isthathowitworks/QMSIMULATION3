@@ -448,7 +448,7 @@ describe('createRunController', () => {
   it('7.3b: both runs carry the advanced engine values', async () => {
     const fake = fakeClient()
     const c = createRunController(fake.client, loadOk, () => 1)
-    const advanced = { immatureRemoval: 0.4, foggingStrength: 0.8, surgeOn: false, seed: 9 }
+    const advanced = { ...defaultAdvanced(9), immatureRemoval: 0.4, foggingStrength: 0.8, surgeOn: false }
     const started = c.start(DEFAULT_CONTROLS, advanced)
     await finishRuns(fake, baselineReply, reply)
     await started
@@ -521,5 +521,124 @@ describe('createRunController', () => {
     expect(fake.inputs[2].params.importSurgeOn).toBe(false)
     expect(fake.inputs[2].cleaningIntervalDays).toBe(0)
     expect(c.getState().comparison?.baselineTotal).toBe(4)
+  })
+
+  // ---- 7.4b: what-if weather ----
+
+  it('7.4b: both runs get the same weather values', async () => {
+    const fake = fakeClient()
+    const c = createRunController(fake.client, loadOk, () => 1)
+    const advanced = { ...defaultAdvanced(5), temperatureShiftC: 2, rainMultiplier: 1.5 }
+    const started = c.start(DEFAULT_CONTROLS, advanced)
+    await finishRuns(fake, baselineReply, reply)
+    await started
+    expect(fake.inputs).toHaveLength(2)
+    for (const input of fake.inputs) {
+      expect(input.temperatureShiftC).toBe(2)
+      expect(input.rainMultiplier).toBe(1.5)
+    }
+    // the baseline still has no cleaning and no fogging
+    expect(fake.inputs[0].cleaningIntervalDays).toBe(0)
+    expect(fake.inputs[0].foggingOn).toBe(false)
+  })
+
+  it('7.4b: without advanced settings no weather values are sent (the real weather)', async () => {
+    const fake = fakeClient()
+    const c = createRunController(fake.client, loadOk, () => 1)
+    const started = c.start(DEFAULT_CONTROLS)
+    await finishRuns(fake, baselineReply, reply)
+    await started
+    for (const input of fake.inputs) {
+      expect('temperatureShiftC' in input).toBe(false)
+      expect('rainMultiplier' in input).toBe(false)
+    }
+  })
+
+  it('7.4b: changing the temperature shift runs the baseline again, with the new weather', async () => {
+    const fake = fakeClient()
+    const c = createRunController(fake.client, loadOk, () => 1)
+    const first = c.start(DEFAULT_CONTROLS, defaultAdvanced(5))
+    await finishRuns(fake, baselineReply, reply)
+    await first
+    const second = c.start(DEFAULT_CONTROLS, { ...defaultAdvanced(5), temperatureShiftC: 1.5 })
+    await finishRuns(fake, makeReply(8), makeReply(2))
+    await second
+    expect(fake.inputs).toHaveLength(4)
+    expect(fake.inputs[2].temperatureShiftC).toBe(1.5)
+    expect(fake.inputs[2].rainMultiplier).toBe(1)
+    expect(fake.inputs[2].cleaningIntervalDays).toBe(0)
+    expect(fake.inputs[2].foggingOn).toBe(false)
+    expect(fake.inputs[3].temperatureShiftC).toBe(1.5)
+    // the comparison uses the new baseline (8), not the old one (10)
+    expect(c.getState().comparison?.baselineTotal).toBe(8)
+    expect(c.getState().comparison?.percentReduction).toBe(75)
+  })
+
+  it('7.4b: changing the rain multiplier runs the baseline again, with the new weather', async () => {
+    const fake = fakeClient()
+    const c = createRunController(fake.client, loadOk, () => 1)
+    const first = c.start(DEFAULT_CONTROLS, defaultAdvanced(5))
+    await finishRuns(fake, baselineReply, reply)
+    await first
+    const second = c.start(DEFAULT_CONTROLS, { ...defaultAdvanced(5), rainMultiplier: 0.5 })
+    await finishRuns(fake, makeReply(4), makeReply(2))
+    await second
+    expect(fake.inputs).toHaveLength(4)
+    expect(fake.inputs[2].rainMultiplier).toBe(0.5)
+    expect(fake.inputs[2].temperatureShiftC).toBe(0)
+    expect(fake.inputs[2].cleaningIntervalDays).toBe(0)
+    expect(fake.inputs[3].rainMultiplier).toBe(0.5)
+    expect(c.getState().comparison?.baselineTotal).toBe(4)
+    expect(c.getState().comparison?.percentReduction).toBe(50)
+  })
+
+  it('7.4b: the same weather keeps the baseline, so only the policy run is new', async () => {
+    const fake = fakeClient()
+    const c = createRunController(fake.client, loadOk, () => 1)
+    const advanced = { ...defaultAdvanced(5), temperatureShiftC: 2, rainMultiplier: 1.5 }
+    const first = c.start(DEFAULT_CONTROLS, advanced)
+    await finishRuns(fake, baselineReply, reply)
+    await first
+    const second = c.start({ ...DEFAULT_CONTROLS, cleaningInterval: 3 }, { ...advanced })
+    await finishRuns(fake, makeReply(2))
+    await second
+    expect(fake.inputs).toHaveLength(3)
+    expect(fake.inputs[2].cleaningIntervalDays).toBe(3)
+    expect(fake.inputs[2].temperatureShiftC).toBe(2)
+    expect(fake.inputs[2].rainMultiplier).toBe(1.5)
+    expect(c.getState().comparison?.percentReduction).toBe(80)
+  })
+
+  it('7.4b: with a weather scenario, changing the immature removal share or the fogging strength keeps the baseline', async () => {
+    const fake = fakeClient()
+    const c = createRunController(fake.client, loadOk, () => 1)
+    const advanced = { ...defaultAdvanced(5), temperatureShiftC: -1, rainMultiplier: 2 }
+    const first = c.start(DEFAULT_CONTROLS, advanced)
+    await finishRuns(fake, baselineReply, reply)
+    await first
+    const second = c.start(DEFAULT_CONTROLS, { ...advanced, immatureRemoval: 0.3, foggingStrength: 0.9 })
+    await finishRuns(fake, makeReply(2))
+    await second
+    expect(fake.inputs).toHaveLength(3)
+    expect(fake.inputs[2].params.cleanKill).toBe(0.3)
+    expect(fake.inputs[2].params.fogKill).toBe(0.9)
+    expect(fake.inputs[2].temperatureShiftC).toBe(-1)
+    expect(fake.inputs[2].rainMultiplier).toBe(2)
+  })
+
+  it('7.4b: going back to the real weather runs the baseline again', async () => {
+    const fake = fakeClient()
+    const c = createRunController(fake.client, loadOk, () => 1)
+    const first = c.start(DEFAULT_CONTROLS, { ...defaultAdvanced(5), temperatureShiftC: 2 })
+    await finishRuns(fake, baselineReply, reply)
+    await first
+    const second = c.start(DEFAULT_CONTROLS, defaultAdvanced(5))
+    await finishRuns(fake, makeReply(6), makeReply(3))
+    await second
+    expect(fake.inputs).toHaveLength(4)
+    expect(fake.inputs[2].temperatureShiftC).toBe(0)
+    expect(fake.inputs[2].rainMultiplier).toBe(1)
+    expect(fake.inputs[2].cleaningIntervalDays).toBe(0)
+    expect(c.getState().comparison?.baselineTotal).toBe(6)
   })
 })

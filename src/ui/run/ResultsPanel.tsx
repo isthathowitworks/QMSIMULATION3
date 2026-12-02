@@ -38,7 +38,7 @@ interface Props {
 const DOTS_WIDTH = 400
 const DOTS_HEIGHT = 360
 
-// Play moves one week every 100 ms (speed is added in 7.4)
+// Play moves one week every 100 ms (the speed stays fixed)
 const PLAY_MS = 100
 
 function MapArea({ comparison, mapState }: { comparison: Comparison; mapState: MapDataState }) {

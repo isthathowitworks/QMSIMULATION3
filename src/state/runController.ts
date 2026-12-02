@@ -2,8 +2,9 @@
 // loads the settings once, builds the requests and calls the run client.
 // A run is two engine runs with the same seed: the "do nothing" baseline (no cleaning,
 // no fogging), which is kept and reused while the controls change, and the policy run.
-// The baseline is run again when the seed or the surge switch changes (7.3b), because
-// those two change a run with no cleaning and no fogging too.
+// The baseline is run again when the seed, the surge switch (7.3b) or either of the two
+// what-if weather values (7.4b) changes, because those change a run with no cleaning and
+// no fogging too. Both runs always get the same weather.
 // No React and no browser code in here, so a test can give in a fake client.
 
 import type { Params } from '../engine/params'
@@ -11,6 +12,7 @@ import type { DoneReply } from '../engine/runJob'
 import type { RunClient } from '../worker/runClient'
 import { RunCancelled } from '../worker/runClient'
 import type { AdvancedSettings } from './advancedSettings'
+import { DEFAULT_RAIN_MULTIPLIER, DEFAULT_TEMPERATURE_SHIFT } from './advancedSettings'
 import type { Comparison } from './curve'
 import { compareRuns } from './curve'
 import type { PolicyControls } from './policyControls'
@@ -34,7 +36,8 @@ export interface RunController {
   getState(): RunState
   subscribe(listener: () => void): () => void
   // `advanced` (7.3b) is optional: with it the run uses its seed, immature removal share,
-  // fogging strength and surge switch; without it the controller keeps its own seed.
+  // fogging strength, surge switch and (7.4b) what-if weather; without it the controller
+  // keeps its own seed and the real weather.
   start(controls: PolicyControls, advanced?: AdvancedSettings): Promise<void>
   cancel(): void
 }
@@ -50,7 +53,7 @@ export function createRunController(
   let base: Params | null = null
   let ownSeed: number | null = null // made on the first start without advanced settings and kept
   let baseline: DoneReply | null = null // the "do nothing" run
-  let baselineKey: string | null = null // the seed and surge switch the baseline was run with
+  let baselineKey: string | null = null // the seed, surge switch and weather the baseline was run with
   let token = 0 // a start or a cancel makes older runs stale
   const listeners = new Set<() => void>()
 
@@ -85,8 +88,11 @@ export function createRunController(
           ownSeed ??= makeSeed()
           runSeed = ownSeed
         }
-        // the baseline stays valid for the same seed and the same surge switch
-        const key = `${runSeed}|${advanced?.surgeOn ?? base.importSurgeOn}`
+        // the baseline stays valid for the same seed, the same surge switch and the same weather
+        const surgeOn = advanced?.surgeOn ?? base.importSurgeOn
+        const temperatureShift = advanced?.temperatureShiftC ?? DEFAULT_TEMPERATURE_SHIFT
+        const rainMultiplier = advanced?.rainMultiplier ?? DEFAULT_RAIN_MULTIPLIER
+        const key = `${runSeed}|${surgeOn}|${temperatureShift}|${rainMultiplier}`
 
         const onProgress = (daysDone: number, totalDays: number) => {
           if (mine === token) setState({ ...state, daysDone, totalDays })
